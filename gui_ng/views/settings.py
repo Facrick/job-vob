@@ -64,8 +64,15 @@ def build_settings_tab(c):
                         ui.label("Показывать браузер").classes("vob-settings-label")
                         ui.label("Открывать окно Chromium во время парсинга hh.ru").classes("vob-settings-hint")
                     with ui.element("div").classes("vob-settings-control"):
+                        # «Показывать браузер» — инверсия browser_headless из
+                        # конфига (единый источник истины: тем же ключом
+                        # пользуются сбор зарплат и проверка авторизации).
+                        # on_change сохраняет состояние между запусками.
                         el["toggle_visible_browser"] = ui.switch(
-                            "", value=True
+                            "", value=not c.config.get("browser_headless"),
+                            on_change=lambda e: c.config.set(
+                                "browser_headless", not e.value
+                            ),
                         ).tooltip("Показывать браузер во время поиска")
 
                 with ui.element("div").classes("vob-settings-row"):

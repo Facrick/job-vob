@@ -1,40 +1,15 @@
 """Общие вспомогательные виджеты для вкладок."""
 from nicegui import ui
 
-# Декоративный спарклайн для KPI-карточек: мягкая «волна», просто намёк на тренд.
-# Это не реальные данные — у нас нет временного ряда по каждой метрике;
-# линия задаёт визуальный ритм карточки как в референсе.
-_SPARK_POINTS = "0,20 14,15 28,17 42,9 56,12 70,5 84,8 98,3"
-
-
-def _sparkline_svg(accent: str) -> str:
-    """SVG-спарклайн с градиентной заливкой под линией (без JS-библиотек)."""
-    gid = f"g{abs(hash(accent)) % 100000}"
-    return f"""
-    <svg class="vob-kpi-spark" viewBox="0 0 98 24" preserveAspectRatio="none">
-      <defs>
-        <linearGradient id="{gid}" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="{accent}" stop-opacity="0.35"/>
-          <stop offset="100%" stop-color="{accent}" stop-opacity="0"/>
-        </linearGradient>
-      </defs>
-      <polygon points="0,24 {_SPARK_POINTS} 98,24" fill="url(#{gid})"/>
-      <polyline points="{_SPARK_POINTS}" fill="none"
-        stroke="{accent}" stroke-width="1.8"
-        stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-    """
-
 
 def _metric_card(label: str, value: str, icon: str, accent: str = "#a78bfa"):
-    """KPI-карточка: иконка слева + подпись/число справа + спарклайн в углу."""
+    """KPI-карточка: иконка слева + подпись/число справа."""
     with ui.element("div").classes("vob-kpi").style(f"--vob-accent:{accent}"):
         with ui.element("div").classes("vob-kpi-icon"):
             ui.icon(icon).style(f"color:{accent};font-size:22px")
         with ui.element("div").classes("vob-kpi-text"):
             lbl = ui.label(label).classes("vob-kpi-label")
             val = ui.label(value).classes("vob-kpi-value")
-        ui.html(_sparkline_svg(accent))
     return val, lbl
 
 

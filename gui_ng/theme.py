@@ -196,11 +196,6 @@ def apply_theme() -> None:
     font-variant-numeric: tabular-nums;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  /* Спарклайн — правый нижний угол */
-  .vob-kpi-spark {
-    position: absolute; right: 0; bottom: 0;
-    width: 80px; height: 36px; pointer-events: none;
-  }
 
   /* ── VacancyList ── */
 
@@ -423,14 +418,21 @@ def apply_theme() -> None:
     padding: 10px 14px 12px;
   }
 
-  /* Статус-строка поиска: компактная полоса внизу панели, не растягивает её */
+  /* Статус-строка поиска: бар на всю ширину сверху, текст под ним.
+     Вертикальная раскладка → ширина текста не влияет на геометрию бара. */
   .vob-search-statusbar {
-    display: flex; align-items: center; gap: 10px;
+    display: flex; flex-direction: column; align-items: stretch; gap: 5px;
     padding: 0 14px 8px;
   }
   .vob-search-statusbar .vob-search-progress {
-    flex: 1 1 auto; min-width: 0; height: 4px; border-radius: 2px;
-    margin: 0;
+    width: 100%; height: 4px; border-radius: 2px; margin: 0;
+  }
+  /* Статус-текст — одна строка с многоточием, фиксированная высота строки,
+     чтобы быстрая смена/длинные названия не дёргали раскладку. */
+  .vob-search-status-text {
+    font-size: 12px; color: #71717a;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    width: 100%; line-height: 16px; height: 16px;
   }
 
   /* Обёртка чипа — ФИКСИРОВАННАЯ ширина: текст значения обрезается
@@ -915,11 +917,21 @@ def apply_theme() -> None:
     border: 1px solid rgba(167,139,250,.28) !important;
     color: #c4b5fd !important;
     border-radius: 8px !important;
-    padding: 0 12px !important;
-    min-height: 34px !important;
+    padding: 0 14px !important;
+    height: 34px !important; min-height: 34px !important;
   }
   .q-btn.vob-btn-refresh .q-icon,
   .q-btn.vob-btn-refresh .q-btn__content { color: #c4b5fd !important; }
+  /* Контент по центру и фиксированная высота — чтобы при loading спиннер
+     не «распирал» кнопку в широкий пустой блок. */
+  .q-btn.vob-btn-refresh .q-btn__content {
+    padding: 0 !important; min-height: 34px !important; gap: 6px;
+    display: flex !important; align-items: center !important;
+    justify-content: center !important; flex-wrap: nowrap !important;
+  }
+  .q-btn.vob-btn-refresh .q-btn__wrapper { min-height: 34px !important; padding: 0 !important; }
+  /* Спиннер loading — компактный, не растягивает кнопку. */
+  .q-btn.vob-btn-refresh .q-spinner { font-size: 18px !important; color: #c4b5fd !important; }
   .q-btn.vob-btn-refresh:hover {
     background: rgba(167,139,250,.18) !important;
     border-color: rgba(167,139,250,.5) !important;
@@ -928,8 +940,25 @@ def apply_theme() -> None:
   .q-btn.vob-btn-refresh:hover .q-icon { color: #ddd6fe !important; }
   /* Высокий вариант — для строки поиска (рядом с 40px-кнопкой «Найти»). */
   .q-btn.vob-btn-refresh--tall {
-    height: 40px !important; border-radius: 10px !important;
+    height: 40px !important; min-height: 40px !important; border-radius: 10px !important;
   }
+  .q-btn.vob-btn-refresh--tall .q-btn__content,
+  .q-btn.vob-btn-refresh--tall .q-btn__wrapper { min-height: 40px !important; }
+  /* Danger-вариант (Стоп) — компактная красная пилюля в тон refresh. */
+  .q-btn.vob-btn-refresh.vob-btn-danger {
+    background: rgba(248,113,113,.10) !important;
+    border-color: rgba(248,113,113,.32) !important;
+    color: #f87171 !important;
+  }
+  .q-btn.vob-btn-refresh.vob-btn-danger .q-icon,
+  .q-btn.vob-btn-refresh.vob-btn-danger .q-btn__content,
+  .q-btn.vob-btn-refresh.vob-btn-danger .q-spinner { color: #f87171 !important; }
+  .q-btn.vob-btn-refresh.vob-btn-danger:hover {
+    background: rgba(248,113,113,.18) !important;
+    border-color: rgba(248,113,113,.55) !important;
+    color: #fca5a5 !important;
+  }
+  .q-btn.vob-btn-refresh.vob-btn-danger:hover .q-icon { color: #fca5a5 !important; }
 
   /* Главное действие (CTA) — фиолетовый акцент (единый акцент приложения).
      ВАЖНО: текст фиолетовый (#c4b5fd), НЕ белый — белый на фиолетовом фоне
@@ -1187,6 +1216,17 @@ def apply_theme() -> None:
   .q-item { color: #d4d4d8 !important; border-radius: 4px !important; }
   .q-item:hover { background: rgba(255,255,255,.05) !important; }
   .q-item--active { color: #a78bfa !important; }
+
+  /* Меню выпадашки «Роль» (Аналитика) — шире поля, чтобы длинные названия
+     профессий не обрезались, и пункты в одну строку без переноса.
+     max-height ограничивает рост: меню помещается вниз и не переворачивается
+     вверх, длинный список ролей прокручивается внутри. */
+  .vob-role-menu {
+    min-width: 240px !important;
+    max-height: 240px !important;
+    overflow-y: auto !important;
+  }
+  .vob-role-menu .q-item__label { white-space: nowrap; }
 
   /* ── Chip ─────────────────────────────────────────────── */
   .q-chip {
