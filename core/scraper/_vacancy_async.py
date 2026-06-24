@@ -183,6 +183,79 @@ class _VacancyAsyncMixin:
                 lock = asyncio.Lock()
                 done = 0
 
+                # Координация капчи на detail-страницах: при блокировке ОДИН
+                # воркер открывает проверку в видимом окне, остальные ждут на
+                # captcha_clear. После прохождения упавшая вакансия ретраится,
+                # а не пропускается. captcha_lock сериализует «кто решающий».
+                captcha_clear = asyncio.Event()
+                captcha_clear.set()  # set = путь свободен, воркеры работают
+                captcha_lock = asyncio.Lock()
+
+                async def _resolve_captcha(page) -> bool:
+                    """Координированно проходит капчу. True — разблокировано."""
+                    if headless:
+                        # Пройти проверку человеку негде — ведём себя как со
+                        # списком: понятная ошибка вместо тихого скипа.
+                        raise RuntimeError(
+                            "hh.ru показал капчу при разборе вакансии, а браузер "
+                            "работает в фоновом режиме. Включите «Показывать "
+                            "браузер» и повторите поиск."
+                        )
+                    async with captcha_lock:
+                        # Другой воркер мог уже всё пройти, пока мы ждали лок.
+                        if not await self._is_blocked_page_async(page):
+                            captcha_clear.set()
+                            return True
+                        captcha_clear.clear()  # стопорим остальных
+                        try:
+                            await self._wait_for_unblock_async(
+                                page, page.url,
+                                should_cancel=should_cancel, headless=headless,
+                            )
+                            return True
+                        except _SearchCancelled:
+                            return False
+                        finally:
+                            captcha_clear.set()  # отпускаем остальных в любом случае
+
+                async def _parse_with_captcha(v: dict):
+                    """Разбор вакансии с обработкой капчи и однократным ретраем."""
+                    for attempt in (1, 2):
+                        # Ждём, пока проверка (если идёт у другого воркера) пройдена.
+                        await captcha_clear.wait()
+                        if _cancelled():
+                            return None
+                        detail_page = await context.new_page()
+                        await detail_page.route(
+                            "**/*", self._abort_heavy_resources_async
+                        )
+                        try:
+                            return await self._parse_vacancy_detail_async(
+                                detail_page, v["id"], v["name"]
+                            )
+                        except Exception as e:
+                            if self._looks_like_captcha_error(str(e)) and attempt == 1:
+                                logging.warning(
+                                    f"⚠️ Капча на вакансии {v['id']} — открываю "
+                                    "окно для проверки…"
+                                )
+                                if not await _resolve_captcha(detail_page):
+                                    return None  # отменили во время проверки
+                                continue  # ретраим разбор после разблокировки
+                            if self._looks_like_captcha_error(str(e)):
+                                logging.warning(
+                                    f"⚠️ Капча на вакансии {v['id']} осталась "
+                                    "после проверки. Пропускаю."
+                                )
+                            else:
+                                logging.error(
+                                    f"❌ Ошибка разбора вакансии {v['id']}: {e}"
+                                )
+                            return None
+                        finally:
+                            await detail_page.close()
+                    return None
+
                 async def _worker(v: dict) -> None:
                     nonlocal done
                     if _cancelled():
@@ -190,24 +263,7 @@ class _VacancyAsyncMixin:
                     async with sem:
                         if _cancelled():
                             return
-                        detail_page = await context.new_page()
-                        await detail_page.route("**/*", self._abort_heavy_resources_async)
-                        try:
-                            vd = await self._parse_vacancy_detail_async(
-                                detail_page, v["id"], v["name"]
-                            )
-                        except Exception as e:
-                            if self._looks_like_captcha_error(str(e)):
-                                logging.warning(
-                                    f"⚠️ Капча на вакансии {v['id']}. Пропускаю."
-                                )
-                            else:
-                                logging.error(
-                                    f"❌ Ошибка разбора вакансии {v['id']}: {e}"
-                                )
-                            vd = None
-                        finally:
-                            await detail_page.close()
+                        vd = await _parse_with_captcha(v)
                     # Колбэки и общий список — под локом (event loop один, но
                     # держим инвариант явно и считаем прогресс детерминированно).
                     async with lock:
