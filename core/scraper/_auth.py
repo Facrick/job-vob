@@ -54,12 +54,13 @@ def _clear_chromium_locks(user_data_dir: str) -> None:
 class _AuthMixin:
     """Методы проверки и выполнения авторизации на hh.ru."""
 
-    # Селекторы элементов, которые видны ТОЛЬКО у авторизованного пользователя.
+    # Селекторы элементов, видимых ТОЛЬКО у авторизованного соискателя
+    # (актуальная Magritte-вёрстка шапки hh.ru, июнь 2026).
     _LOGGED_IN_SELECTORS = [
-        '[data-qa="account-menu-item"]',
-        '[data-qa="mainmenu_myResume"]',
-        '.supernova-navi-item_account',
-        '[data-qa="user-menu-toggle"]',
+        '[data-qa="profileAndResumes-button"]',     # «Резюме и профиль»
+        '[data-qa="applicantProfilePage-button"]',  # профиль соискателя
+        '[data-qa="mainmenu_vacancyResponses"]',    # «Отклики»
+        '[data-qa="mainmenu_applicantProfilePage"]',
     ]
     # Селекторы кнопки входа — видны только у гостя.
     _LOGIN_BTN_SELECTORS = [
@@ -77,35 +78,53 @@ class _AuthMixin:
             return self._check_logged_in(p)
 
     def _check_logged_in(self, p) -> bool:
-        """Headless-проверка авторизации по странице, требующей логина.
+        """Headless-проверка авторизации по ПОЛОЖИТЕЛЬНОМУ маркеру сессии.
 
-        Открываем /applicant/resumes — она доступна ТОЛЬКО залогиненным.
-        Если сессии нет, hh.ru редиректит на /account/login (с backurl).
-        Это надёжнее, чем искать JS-меню аккаунта на главной: оно
-        дорисовывается скриптом уже после domcontentloaded, и быстрая проверка
-        ловила пустой DOM → ложный «не авторизован».
+        Принцип: авторизован = на странице есть элемент, видимый только
+        залогиненному (меню аккаунта/«мои резюме»). Отсутствие маркера = гость.
+        Раньше fallback «не выкинуло на /account/login → авторизован» давал
+        ложный True: hh.ru не всегда редиректит гостя, он может отдать
+        гостевой вариант страницы или кинуть на vpncheck/главную — и проверка
+        ошибочно подтверждала вход.
         """
         ctx = self._launch_context(p, headless=True)
         try:
             pg = ctx.new_page()
             pg.goto(HH_RESUMES_URL, wait_until="domcontentloaded", timeout=TIMEOUT_AUTH_MS)
 
-            # Редирект на форму логина — сессии нет.
+            # Явный редирект на форму логина — сессии точно нет.
             if "/account/login" in pg.url:
                 return False
 
-            # Остались на странице резюме — даём JS дорисовать и проверяем
-            # маркер залогиненного пользователя как подтверждение.
+            # Объединённый селектор маркеров залогиненного: одно ожидание на
+            # все варианты — JS успевает дорисовать меню аккаунта.
+            combined = ", ".join(self._LOGGED_IN_SELECTORS)
+            try:
+                pg.wait_for_selector(combined, timeout=TIMEOUT_SELECTOR_FAST_MS)
+            except Exception:
+                pass
+
             for sel in self._LOGGED_IN_SELECTORS:
                 try:
-                    pg.wait_for_selector(sel, timeout=TIMEOUT_SELECTOR_FAST_MS)
-                    return True
+                    if pg.locator(sel).count() > 0:
+                        return True
                 except Exception:
                     continue
 
-            # Маркеры меню не появились, но и на логин не выкинуло — раз
-            # /applicant/resumes открылась без редиректа, считаем сессию живой.
-            return "/account/login" not in pg.url
+            # Маркера сессии нет. Если на странице есть кнопка «Войти» /
+            # ссылка на логин — это точно гость (как на гостевой шапке hh.ru).
+            for sel in self._LOGIN_BTN_SELECTORS:
+                try:
+                    if pg.locator(sel).count() > 0:
+                        logging.info("[Auth-Check] Найдена кнопка входа — гость.")
+                        return False
+                except Exception:
+                    continue
+
+            # Ничего однозначного (вёрстка могла смениться) → безопасный
+            # дефолт «не авторизован»: лучше лишний раз предложить вход.
+            logging.info("[Auth-Check] Маркеры не найдены — считаю гостем (дефолт).")
+            return False
         except Exception as e:
             logging.warning(f"[Auth-Check] Не удалось проверить сессию: {e}")
             return False
