@@ -510,6 +510,13 @@ class _ScoutMixin:
         search_stats: dict = {}
         crm_counts = {"added": 0, "skipped_existing": 0}
 
+        # Экспериментальный ИИ-матчинг: первые N вакансий собираем в очередь и
+        # переоцениваем ИИ вторым проходом ПОСЛЕ поиска (LLM нельзя звать прямо в
+        # on_vacancy — он синхронный в event loop, заблокировал бы разбор и GUI).
+        ai_enabled = bool(self.config.get("ai_matching_enabled"))
+        ai_limit = int(self.config.get("ai_matching_limit") or 50)
+        ai_queue: list[dict] = []
+
         def on_vacancy(v: dict):
             if self._search_cancelled:
                 return
@@ -522,6 +529,9 @@ class _ScoutMixin:
             v.setdefault("status", "discovered")
             self.repo.save_vacancies([v])
             crm_counts["added"] += 1
+            # Первые N вакансий — в очередь на ИИ-переоценку (по порядку прихода).
+            if ai_enabled and self._cached_resume and len(ai_queue) < ai_limit:
+                ai_queue.append(v)
 
             def upd():
                 self._update_funnel_counters()
@@ -568,6 +578,9 @@ class _ScoutMixin:
                     should_cancel=lambda: self._search_cancelled,
                     headless=not show_browser, stats=search_stats,
                 )
+                # Второй проход: ИИ-переоценка первых N вакансий (если включено).
+                if ai_enabled and ai_queue and not self._search_cancelled:
+                    await self._apply_ai_match(ai_queue, loop, current_status_filter)
             if self._search_cancelled:
                 logging.info("🛑 Поиск остановлен пользователем.")
             else:
@@ -583,6 +596,50 @@ class _ScoutMixin:
             self.el["btn_search"].enable()
             self.el["btn_stop_search"].set_visibility(False)
             self._search_cancelled = False
+
+    async def _apply_ai_match(self, queue: list[dict], loop, status_filter: str) -> None:
+        """ИИ-переоценка match для первых N вакансий (параллельно, под семафором).
+
+        Гибрид-фолбэк: если ИИ не дал валидный ответ по вакансии — оставляем
+        локальный score (он уже в БД). Поиск не падает из-за ИИ.
+        """
+        from core.ai._matcher import VacancyMatcher  # ленивый импорт тяжёлого
+        try:
+            matcher = VacancyMatcher()
+        except Exception as ex:
+            # Нет API-ключа / недоступен провайдер — молча остаёмся на локальном матче.
+            logging.warning(f"[AI Match] Недоступен ({ex}) — использую локальный матч.")
+            return
+
+        resume = self._cached_resume
+        sem = asyncio.Semaphore(int(self.config.get("search_concurrency") or 6))
+        logging.info(f"🤖 ИИ-матчинг: переоцениваю {len(queue)} вакансий…")
+
+        async def one(v: dict) -> None:
+            if self._search_cancelled:
+                return
+            async with sem:
+                if self._search_cancelled:
+                    return
+                res = await run.io_bound(
+                    matcher.score_match,
+                    resume, v.get("title", ""), v.get("company", ""),
+                    v.get("skills", ""), v.get("description", ""),
+                )
+            if not res:
+                return  # фолбэк: локальный score остаётся в БД
+            score = res["score"]
+            v["match_score"] = score
+            self.repo.update_match_score(str(v.get("id")), score)
+
+            def upd():
+                if status_filter in ("all", "discovered"):
+                    # add_row дедуплицирует по id → перерисует строку с новым цветом.
+                    self.el["table"].add_row(self._row_dict(v))
+            loop.call_soon_threadsafe(upd)
+
+        await asyncio.gather(*(one(v) for v in queue))
+        logging.info("🤖 ИИ-матчинг завершён.")
 
     def _show_search_summary(
         self, stats: dict, crm: dict, cancelled: bool

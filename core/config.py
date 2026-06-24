@@ -40,6 +40,8 @@ class AppConfig:
             "llm_analysis_model": "meta-llama/llama-3.1-8b-instruct",  # анализ вакансии — быстрая модель
             "llm_temperature_generation": 0.15,
             "llm_temperature_adjustment": 0.3,
+            "ai_matching_enabled": False,  # экспериментальный ИИ-матчинг резюме↔вакансия
+            "ai_matching_limit": 50,       # сколько первых вакансий оценивать ИИ
             "browser_headless": True,  # анализ вакансий без видимого окна Chrome
             "browser_timeout_ms": 40000,
             "human_mouse_steps_min": 10,
