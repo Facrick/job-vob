@@ -128,14 +128,17 @@ def build_scout_tab(c):
                     "update:model-value", lambda _: c.handle_crm_search()
                 )
 
-            # Прогресс поиска — отдельная статус-строка в нижней части панели
+            # Прогресс поиска — отдельная статус-строка в нижней части панели.
+            # Прогресс-бар на всю ширину сверху (фиксированная геометрия), статус-
+            # текст под ним с обрезкой по многоточию — длинное название вакансии
+            # не расталкивает бар и не дёргает его при быстрой смене текста.
             with ui.element("div").classes("vob-search-statusbar"):
-                el["search_status"] = ui.label("").classes("text-xs vob-muted")
-                el["search_status"].set_visibility(False)
                 el["search_progress"] = ui.linear_progress(
                     value=0, show_value=False
                 ).props("color=primary").classes("vob-search-progress")
                 el["search_progress"].set_visibility(False)
+                el["search_status"] = ui.label("").classes("vob-search-status-text")
+                el["search_status"].set_visibility(False)
 
         # ── Bulk-панель ────────────────────────────────────────────────
         with ui.element("div").classes("vob-bulk-bar") as bulk_bar:

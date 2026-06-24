@@ -317,7 +317,8 @@ class _AnalyticsMixin:
 
         btn = self.el["btn_collect_salary"]
         btn_stop = self.el["btn_stop_salary"]
-        btn.props("loading disabled")
+        # Прячем «Собрать» и показываем «Стоп» — без двойной кнопки/спиннер-блока.
+        btn.set_visibility(False)
         btn_stop.set_visibility(True)
         box = self.el["salary_box"]
         box.clear()
@@ -392,8 +393,8 @@ class _AnalyticsMixin:
             with box:
                 ui.label(f"Ошибка: {ex}").classes("text-sm text-negative")
         finally:
-            btn.props(remove="loading disabled")
             btn_stop.set_visibility(False)
+            btn.set_visibility(True)
 
     def handle_stop_salary_collect(self):
         self._salary_collect_cancelled = True
