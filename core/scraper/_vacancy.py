@@ -361,9 +361,14 @@ class _VacancyMixin:
         salary_min, salary_max = parse_salary_text(salary_text)
 
         try:
-            skills_tags = soup.find_all(attrs={"data-qa": "bloko-tag__text"})
-            skills_list = [skill.get_text(strip=True) for skill in skills_tags]
-            skills_str = ", ".join(skills_list) if skills_list else "Не указаны"
+            # Magritte-вёрстка hh.ru: теги навыков помечены data-qa="skills-element".
+            # Фолбэк на старую bloko-вёрстку (bloko-tag__text) на случай отката.
+            skills_tags = soup.find_all(attrs={"data-qa": "skills-element"})
+            if not skills_tags:
+                skills_tags = soup.find_all(attrs={"data-qa": "bloko-tag__text"})
+            skills_list = [t.get_text(strip=True) for t in skills_tags if t.get_text(strip=True)]
+            # dict.fromkeys — убираем дубли, сохраняя порядок.
+            skills_str = ", ".join(dict.fromkeys(skills_list)) if skills_list else "Не указаны"
         except Exception:
             skills_str = "Не указаны"
 
