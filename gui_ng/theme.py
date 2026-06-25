@@ -1084,6 +1084,14 @@ def apply_theme() -> None:
   }
 
   /* ── Чат интервью ─────────────────────────────────────── */
+  /* Сторона сообщений: «Вы» (sent) — справа, «Тимлид» (received) — слева.
+     Quasar навешивает .q-message-sent/.q-message-received на контейнер; явно
+     задаём выравнивание, т.к. глобальные сбросы прижимали всё влево. */
+  .q-message-sent     { align-items: flex-end !important; }
+  .q-message-received { align-items: flex-start !important; }
+  .q-message-sent .q-message-text     { margin-left: auto; }
+  .q-message-received .q-message-text { margin-right: auto; }
+
   .q-message-text,
   .q-message-text-content,
   .q-message-text > div { color: #fafafa !important; }
