@@ -94,15 +94,157 @@ class BaseAIClient:
         """
         return re.sub(r'([,\[]\s*)([A-Za-zА-Яа-яЁё][\w.+-]*)(\s*[,\]])', r'\1"\2"\3', content)
 
+    @staticmethod
+    def _strip_trailing_commas(content: str) -> str:
+        """Убирает висячие запятые перед ] или } (частый брак модели).
+
+        Пример: ["a", "b",]  →  ["a", "b"]   и   {"x": 1,}  →  {"x": 1}
+        """
+        return re.sub(r",(\s*[\]}])", r"\1", content)
+
+    @staticmethod
+    def _extract_json_object(content: str) -> str | None:
+        """Вырезает первый сбалансированный {...}-объект из ответа.
+
+        Лечит «Extra data» (текст/второй объект после JSON) и преамбулу до
+        JSON: модель пишет «Вот ответ: {…}» или добавляет пояснение после.
+        Баланс скобок считаем с учётом строк и экранирования, чтобы { } внутри
+        строковых значений не сбивали счёт.
+        """
+        start = content.find("{")
+        if start == -1:
+            return None
+        depth = 0
+        in_str = False
+        escaped = False
+        for i in range(start, len(content)):
+            ch = content[i]
+            if in_str:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    in_str = False
+            elif ch == '"':
+                in_str = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return content[start:i + 1]
+        return None
+
+    @staticmethod
+    def _repair_truncated_json(content: str) -> str | None:
+        """Достраивает оборванный по лимиту токенов JSON.
+
+        Если ответ обрезан посреди строки/объекта (нет закрывающих "/}/]) —
+        закрываем открытую строку, убираем висячую запятую и добираем
+        недостающие закрывашки по стеку. Спасает длинные ответы (статьи
+        учебника), которые модель не успела дописать.
+        """
+        start = content.find("{")
+        if start == -1:
+            return None
+        stack: list[str] = []
+        in_str = False
+        escaped = False
+        for ch in content[start:]:
+            if in_str:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    in_str = False
+            elif ch == '"':
+                in_str = True
+            elif ch in "{[":
+                stack.append("}" if ch == "{" else "]")
+            elif ch in "}]" and stack:
+                stack.pop()
+        if not in_str and not stack:
+            return None  # ничего достраивать — не усечён
+        repaired = content[start:]
+        if in_str:
+            repaired += '"'  # закрываем оборванную строку
+        # Висячая запятая перед добором закрывашек ломала бы JSON.
+        repaired = re.sub(r",\s*$", "", repaired.rstrip())
+        repaired += "".join(reversed(stack))
+        return repaired
+
+    @staticmethod
+    def _escape_control_chars_in_strings(content: str) -> str:
+        """Экранирует буквальные переносы/табы ВНУТРИ строковых значений.
+
+        Модель часто кладёт настоящий перевод строки в значение (письма,
+        многострочный текст), что для JSON невалидно. Идём посимвольно: внутри
+        строки (между неэкранированными кавычками) заменяем \\n \\r \\t на их
+        экранированные формы, структурные переносы между полями не трогаем.
+        """
+        out = []
+        in_str = False
+        escaped = False
+        for ch in content:
+            if in_str:
+                if escaped:
+                    out.append(ch)
+                    escaped = False
+                elif ch == "\\":
+                    out.append(ch)
+                    escaped = True
+                elif ch == '"':
+                    out.append(ch)
+                    in_str = False
+                elif ch == "\n":
+                    out.append("\\n")
+                elif ch == "\r":
+                    out.append("\\r")
+                elif ch == "\t":
+                    out.append("\\t")
+                else:
+                    out.append(ch)
+            else:
+                out.append(ch)
+                if ch == '"':
+                    in_str = True
+        return "".join(out)
+
     def _parse_json_safe(self, content: str, fallback: dict | None = None) -> dict:
-        """Парсит JSON-ответ модели, чиня типичный брак (markdown-обёртку, bare-слова)."""
+        """Парсит JSON-ответ модели, чиня типичный брак: markdown-обёртку,
+        лишний текст вокруг JSON, bare-слова, висячие запятые, буквальные
+        переносы строк в значениях. Первый валидный кандидат выигрывает."""
         cleaned = self._strip_markdown_fence(content)
-        try:
-            return json.loads(cleaned)
-        except (json.JSONDecodeError, TypeError):
-            pass
-        try:
-            return json.loads(self._quote_bare_array_words(cleaned))
-        except (json.JSONDecodeError, TypeError) as e:
-            logging.error(f"{self._log_prefix} Не удалось распарсить JSON-ответ: {e}. Ответ: {content}")
-            return dict(fallback) if fallback else {}
+        # Базовые источники: как есть + вырезанный сбалансированный объект
+        # (на случай преамбулы/мусора вокруг JSON → «Extra data»).
+        bases = [cleaned]
+        extracted = self._extract_json_object(cleaned)
+        if extracted and extracted != cleaned:
+            bases.append(extracted)
+        # Усечённый по лимиту токенов ответ: экранируем контрол-символы (в обрыве
+        # обычно многострочный текст), затем достраиваем закрывашки.
+        repaired = self._repair_truncated_json(
+            self._escape_control_chars_in_strings(cleaned)
+        )
+        if repaired:
+            bases.append(repaired)
+        # Для каждой базы — кумулятивные починки: запятые, контрол-символы, bare-слова.
+        candidates: list[str] = []
+        for base in bases:
+            candidates.append(base)
+            no_commas = self._strip_trailing_commas(base)
+            candidates.append(no_commas)
+            escaped_ctrl = self._escape_control_chars_in_strings(no_commas)
+            candidates.append(escaped_ctrl)
+            candidates.append(self._quote_bare_array_words(escaped_ctrl))
+        for candidate in candidates:
+            try:
+                return json.loads(candidate)
+            except (json.JSONDecodeError, TypeError):
+                continue
+        logging.error(
+            f"{self._log_prefix} Не удалось распарсить JSON-ответ. Ответ: {content}"
+        )
+        return dict(fallback) if fallback else {}
