@@ -185,11 +185,13 @@ class _VacancyMixin:
                         f"&area={area}&search_period={period}"
                         f"&items_on_page=20&page={current_page}"
                     )
-                    # experience пустой → hh.ru не фильтрует по опыту (любой опыт)
-                    if experience:
-                        search_url += f"&experience={experience}"
-                    if schedule:
-                        search_url += f"&schedule={schedule}"
+                    # experience/schedule могут быть строкой или списком
+                    exp_list = [experience] if isinstance(experience, str) else list(experience or [])
+                    for exp_val in (v for v in exp_list if v):
+                        search_url += f"&experience={exp_val}"
+                    sched_list = [schedule] if isinstance(schedule, str) else list(schedule or [])
+                    for sched_val in (v for v in sched_list if v):
+                        search_url += f"&schedule={sched_val}"
                     logging.info(f"🌐 GET {search_url}")
 
                     logging.info(f"📄 Открываю страницу результатов {current_page + 1}/{page_limit}")

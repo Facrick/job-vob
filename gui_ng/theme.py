@@ -588,7 +588,8 @@ def apply_theme() -> None:
   /* Drawer деталей вакансии — стеклянный, в тон карточкам */
   .vob-drawer {
     position: absolute; top: 0; right: 0; bottom: 0;
-    width: 420px;
+    width: clamp(320px, 32%, 640px);
+    min-width: 320px; max-width: 640px;
     background: rgba(16,16,21,.86);
     backdrop-filter: blur(20px) saturate(1.1);
     -webkit-backdrop-filter: blur(20px) saturate(1.1);
@@ -602,12 +603,22 @@ def apply_theme() -> None:
     from { transform: translateX(100%); opacity: 0; }
     to   { transform: translateX(0);    opacity: 1; }
   }
+  /* Drag-хэндл слева у drawer */
+  .vob-drawer-resize {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 6px;
+    cursor: col-resize; z-index: 20;
+    transition: background .15s;
+  }
+  .vob-drawer-resize:hover,
+  .vob-drawer-resize--dragging {
+    background: rgba(167,139,250,.35);
+  }
   .vob-drawer-head {
     display: flex; align-items: flex-start; gap: 10px;
     padding: 14px 16px 10px; border-bottom: 1px solid #26262f; flex: 0 0 auto;
   }
   .vob-drawer-titles { flex: 1 1 0; min-width: 0; }
-  .vob-drawer-title  { font-size: 15px; font-weight: 700; color: #fafafa; line-height: 1.3; }
+  .vob-drawer-title  { font-size: 15px; font-weight: 700; color: #fafafa; line-height: 1.3; word-break: break-word; }
   .vob-drawer-meta   { font-size: 12px; margin-top: 2px; }
   .vob-drawer-close-btn {
     flex: 0 0 auto; width: 28px; height: 28px; border-radius: 7px;
@@ -638,7 +649,7 @@ def apply_theme() -> None:
   }
   /* Кнопка удаления — как все: на всю ячейку сетки, иконка по центру. */
   .vob-drawer-btns .vob-drawer-del .q-icon { font-size: 18px !important; }
-  .vob-drawer-body { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 0 16px 12px; }
+  .vob-drawer-body { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 0 16px 12px; min-width: 0; }
 
   /* Multi-select фильтры: явная подсветка выбранных строк в выпадающем списке. */
   .vob-opt-selected {
@@ -1251,6 +1262,59 @@ def apply_theme() -> None:
   }
   .vob-fill .q-field__control textarea { resize: none; }
 </style>
+""")
+
+    # JS: drag-resize drawer + сохранение ширины в localStorage
+    ui.add_body_html("""
+<script>
+(function() {
+  var STORAGE_KEY = 'vob_drawer_width';
+
+  function applyDrawerWidth(drawer, w) {
+    var clamped = Math.min(640, Math.max(320, w));
+    drawer.style.width = clamped + 'px';
+  }
+
+  function initDrawerResize() {
+    var handle = document.querySelector('.vob-drawer-resize');
+    var drawer = document.querySelector('.vob-drawer');
+    if (!handle || !drawer || handle._vobBound) return;
+    handle._vobBound = true;
+
+    // Восстанавливаем сохранённую ширину
+    var saved = parseInt(localStorage.getItem(STORAGE_KEY));
+    if (saved) applyDrawerWidth(drawer, saved);
+
+    handle.addEventListener('mousedown', function(e) {
+      e.preventDefault();
+      var startX = e.clientX;
+      var startW = drawer.offsetWidth;
+      handle.classList.add('vob-drawer-resize--dragging');
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+
+      function onMove(ev) {
+        var delta = startX - ev.clientX;
+        var newW = startW + delta;
+        applyDrawerWidth(drawer, newW);
+      }
+      function onUp(ev) {
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+        handle.classList.remove('vob-drawer-resize--dragging');
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        localStorage.setItem(STORAGE_KEY, drawer.offsetWidth);
+      }
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    });
+  }
+
+  new MutationObserver(initDrawerResize).observe(document.body, {childList:true, subtree:true});
+  document.addEventListener('DOMContentLoaded', initDrawerResize);
+})();
+</script>
 """)
 
     # JS: drag-resize колонок таблицы

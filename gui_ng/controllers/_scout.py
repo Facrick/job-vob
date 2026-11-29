@@ -106,8 +106,13 @@ class _ScoutMixin:
 
     def on_row_click(self, row: dict):
         """Клик по строке VacancyList — приходит сам row-dict."""
-        if row:
-            self.select_vacancy(row.get("id"))
+        if not row:
+            return
+        vid = row.get("id")
+        if vid and vid == self.selected_vacancy_id:
+            self.close_detail()
+        else:
+            self.select_vacancy(vid)
 
     def close_detail(self):
         self.selected_vacancy_id = None
@@ -118,7 +123,15 @@ class _ScoutMixin:
 
     def select_vacancy(self, vid: str):
         from core.utils import vacancy_desc_to_html
+        from nicegui import ui
         self.selected_vacancy_id = vid
+        # Сбрасываем скролл тела drawer в начало при смене вакансии.
+        ui.run_javascript(
+            "requestAnimationFrame(() => {"
+            "  const el = document.querySelector('.vob-scroll');"
+            "  if (el) el.scrollTop = 0;"
+            "});"
+        )
         if "table" in self.el:
             self.el["table"].set_active(vid)
         if "detail_drawer" in self.el:

@@ -18,6 +18,7 @@ logs/
 
 # === ГЕНЕРИРУЕМЫЕ ФАЙЛЫ ПОЛЬЗОВАТЕЛЯ ===
 covers/
+data/resume.*
 resume.pdf
 resume.txt
 AQA.docx

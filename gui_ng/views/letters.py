@@ -43,9 +43,21 @@ def build_letters_tab(c):
                     )
             with sp.after:
                 with _card("h-full"):
-                    _section_head("lightbulb", "Рекомендации ИИ", "#fb7a3c")
-                    el["text_recs"] = ui.textarea(
-                    ).props("outlined readonly").classes("w-full flex-grow vob-fill")
+                    _section_head("grade", "Оценка письма", "#fb7a3c")
+                    # Скрытый textarea для совместимости с контроллером (сохранение рекомендаций)
+                    el["text_recs"] = ui.textarea().props("outlined readonly").style("display:none")
+                    # Состояние до оценки
+                    el["score_empty"] = ui.element("div").classes("w-full h-full").style(
+                        "display:flex;flex-direction:column;align-items:center;"
+                        "justify-content:center;gap:8px;opacity:.4;padding:32px 0"
+                    )
+                    with el["score_empty"]:
+                        ui.icon("grade").style("font-size:40px;color:#fb7a3c")
+                        ui.label("Оценка появится после генерации письма").classes(
+                            "text-sm text-center"
+                        ).style("color:#a1a1aa")
+                    # Панель с результатами оценки (заполняется контроллером)
+                    el["score_panel"] = ui.element("div").classes("w-full").style("display:none")
 
         # ── Панель действий (тулбар) ──────────────────────────────────────────
         with _card().classes("vob-action-bar"):
@@ -78,11 +90,13 @@ def build_letters_tab(c):
                 ).props("outline no-caps dense").classes("vob-act-btn").tooltip(
                     "Просмотреть прошлые версии письма"
                 )
-                el["btn_score_letter"] = ui.button(
-                    "Оценить", icon="grade", on_click=c.handle_score_letter
+                el["btn_edit_with_ai"] = ui.button(
+                    "Редактировать с ИИ", icon="auto_fix_high",
+                    on_click=c.handle_improve_letter,
                 ).props("outline no-caps dense").classes("vob-act-btn").tooltip(
-                    "ИИ оценит письмо по 4 критериям"
+                    "ИИ улучшит письмо по слабым критериям оценки"
                 )
+                el["btn_edit_with_ai"].set_visibility(False)
                 ui.space()
                 el["btn_auto_apply"] = ui.button(
                     "Отправить автоотклик", icon="send", on_click=c.handle_auto_apply,
