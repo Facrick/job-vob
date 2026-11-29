@@ -74,7 +74,7 @@ class _FilesMixin:
         if not path:
             return
         src = Path(path)
-        dest = user_path(f"resume{src.suffix.lower()}")
+        dest = user_path(f"data/resume{src.suffix.lower()}")
         try:
             shutil.copyfile(src, dest)
             self.resume.file_path = dest

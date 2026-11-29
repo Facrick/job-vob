@@ -18,12 +18,21 @@ _FILE_LOG_READY = False
 
 
 def _find_resume() -> str:
-    """Возвращает путь к существующему файлу резюме в user_path, приоритет по расширению."""
+    """Путь к файлу резюме в data/, приоритет по расширению.
+
+    Для совместимости со старыми установками сначала ищем в корне (где резюме
+    лежало раньше), иначе — каноничный путь data/resume.*.
+    """
     for ext in (".pdf", ".docx", ".doc", ".txt", ".rtf"):
-        p = user_path(f"resume{ext}")
+        p = user_path(f"data/resume{ext}")
         if p.exists():
             return str(p)
-    return str(user_path("resume.pdf"))
+    # Миграция: подхватываем резюме из старого места (корень проекта).
+    for ext in (".pdf", ".docx", ".doc", ".txt", ".rtf"):
+        old = user_path(f"resume{ext}")
+        if old.exists():
+            return str(old)
+    return str(user_path("data/resume.pdf"))
 
 
 class NiceGuiLogHandler(logging.Handler):

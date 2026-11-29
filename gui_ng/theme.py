@@ -196,11 +196,6 @@ def apply_theme() -> None:
     font-variant-numeric: tabular-nums;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  /* Спарклайн — правый нижний угол */
-  .vob-kpi-spark {
-    position: absolute; right: 0; bottom: 0;
-    width: 80px; height: 36px; pointer-events: none;
-  }
 
   /* ── VacancyList ── */
 
@@ -423,14 +418,21 @@ def apply_theme() -> None:
     padding: 10px 14px 12px;
   }
 
-  /* Статус-строка поиска: компактная полоса внизу панели, не растягивает её */
+  /* Статус-строка поиска: бар на всю ширину сверху, текст под ним.
+     Вертикальная раскладка → ширина текста не влияет на геометрию бара. */
   .vob-search-statusbar {
-    display: flex; align-items: center; gap: 10px;
+    display: flex; flex-direction: column; align-items: stretch; gap: 5px;
     padding: 0 14px 8px;
   }
   .vob-search-statusbar .vob-search-progress {
-    flex: 1 1 auto; min-width: 0; height: 4px; border-radius: 2px;
-    margin: 0;
+    width: 100%; height: 4px; border-radius: 2px; margin: 0;
+  }
+  /* Статус-текст — одна строка с многоточием, фиксированная высота строки,
+     чтобы быстрая смена/длинные названия не дёргали раскладку. */
+  .vob-search-status-text {
+    font-size: 12px; color: #71717a;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    width: 100%; line-height: 16px; height: 16px;
   }
 
   /* Обёртка чипа — ФИКСИРОВАННАЯ ширина: текст значения обрезается
@@ -586,7 +588,8 @@ def apply_theme() -> None:
   /* Drawer деталей вакансии — стеклянный, в тон карточкам */
   .vob-drawer {
     position: absolute; top: 0; right: 0; bottom: 0;
-    width: 420px;
+    width: clamp(320px, 32%, 640px);
+    min-width: 320px; max-width: 640px;
     background: rgba(16,16,21,.86);
     backdrop-filter: blur(20px) saturate(1.1);
     -webkit-backdrop-filter: blur(20px) saturate(1.1);
@@ -600,12 +603,22 @@ def apply_theme() -> None:
     from { transform: translateX(100%); opacity: 0; }
     to   { transform: translateX(0);    opacity: 1; }
   }
+  /* Drag-хэндл слева у drawer */
+  .vob-drawer-resize {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 6px;
+    cursor: col-resize; z-index: 20;
+    transition: background .15s;
+  }
+  .vob-drawer-resize:hover,
+  .vob-drawer-resize--dragging {
+    background: rgba(167,139,250,.35);
+  }
   .vob-drawer-head {
     display: flex; align-items: flex-start; gap: 10px;
     padding: 14px 16px 10px; border-bottom: 1px solid #26262f; flex: 0 0 auto;
   }
   .vob-drawer-titles { flex: 1 1 0; min-width: 0; }
-  .vob-drawer-title  { font-size: 15px; font-weight: 700; color: #fafafa; line-height: 1.3; }
+  .vob-drawer-title  { font-size: 15px; font-weight: 700; color: #fafafa; line-height: 1.3; word-break: break-word; }
   .vob-drawer-meta   { font-size: 12px; margin-top: 2px; }
   .vob-drawer-close-btn {
     flex: 0 0 auto; width: 28px; height: 28px; border-radius: 7px;
@@ -636,7 +649,7 @@ def apply_theme() -> None:
   }
   /* Кнопка удаления — как все: на всю ячейку сетки, иконка по центру. */
   .vob-drawer-btns .vob-drawer-del .q-icon { font-size: 18px !important; }
-  .vob-drawer-body { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 0 16px 12px; }
+  .vob-drawer-body { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 0 16px 12px; min-width: 0; }
 
   /* Multi-select фильтры: явная подсветка выбранных строк в выпадающем списке. */
   .vob-opt-selected {
@@ -915,11 +928,21 @@ def apply_theme() -> None:
     border: 1px solid rgba(167,139,250,.28) !important;
     color: #c4b5fd !important;
     border-radius: 8px !important;
-    padding: 0 12px !important;
-    min-height: 34px !important;
+    padding: 0 14px !important;
+    height: 34px !important; min-height: 34px !important;
   }
   .q-btn.vob-btn-refresh .q-icon,
   .q-btn.vob-btn-refresh .q-btn__content { color: #c4b5fd !important; }
+  /* Контент по центру и фиксированная высота — чтобы при loading спиннер
+     не «распирал» кнопку в широкий пустой блок. */
+  .q-btn.vob-btn-refresh .q-btn__content {
+    padding: 0 !important; min-height: 34px !important; gap: 6px;
+    display: flex !important; align-items: center !important;
+    justify-content: center !important; flex-wrap: nowrap !important;
+  }
+  .q-btn.vob-btn-refresh .q-btn__wrapper { min-height: 34px !important; padding: 0 !important; }
+  /* Спиннер loading — компактный, не растягивает кнопку. */
+  .q-btn.vob-btn-refresh .q-spinner { font-size: 18px !important; color: #c4b5fd !important; }
   .q-btn.vob-btn-refresh:hover {
     background: rgba(167,139,250,.18) !important;
     border-color: rgba(167,139,250,.5) !important;
@@ -928,8 +951,25 @@ def apply_theme() -> None:
   .q-btn.vob-btn-refresh:hover .q-icon { color: #ddd6fe !important; }
   /* Высокий вариант — для строки поиска (рядом с 40px-кнопкой «Найти»). */
   .q-btn.vob-btn-refresh--tall {
-    height: 40px !important; border-radius: 10px !important;
+    height: 40px !important; min-height: 40px !important; border-radius: 10px !important;
   }
+  .q-btn.vob-btn-refresh--tall .q-btn__content,
+  .q-btn.vob-btn-refresh--tall .q-btn__wrapper { min-height: 40px !important; }
+  /* Danger-вариант (Стоп) — компактная красная пилюля в тон refresh. */
+  .q-btn.vob-btn-refresh.vob-btn-danger {
+    background: rgba(248,113,113,.10) !important;
+    border-color: rgba(248,113,113,.32) !important;
+    color: #f87171 !important;
+  }
+  .q-btn.vob-btn-refresh.vob-btn-danger .q-icon,
+  .q-btn.vob-btn-refresh.vob-btn-danger .q-btn__content,
+  .q-btn.vob-btn-refresh.vob-btn-danger .q-spinner { color: #f87171 !important; }
+  .q-btn.vob-btn-refresh.vob-btn-danger:hover {
+    background: rgba(248,113,113,.18) !important;
+    border-color: rgba(248,113,113,.55) !important;
+    color: #fca5a5 !important;
+  }
+  .q-btn.vob-btn-refresh.vob-btn-danger:hover .q-icon { color: #fca5a5 !important; }
 
   /* Главное действие (CTA) — фиолетовый акцент (единый акцент приложения).
      ВАЖНО: текст фиолетовый (#c4b5fd), НЕ белый — белый на фиолетовом фоне
@@ -1055,6 +1095,14 @@ def apply_theme() -> None:
   }
 
   /* ── Чат интервью ─────────────────────────────────────── */
+  /* Сторона сообщений: «Вы» (sent) — справа, «Тимлид» (received) — слева.
+     Quasar навешивает .q-message-sent/.q-message-received на контейнер; явно
+     задаём выравнивание, т.к. глобальные сбросы прижимали всё влево. */
+  .q-message-sent     { align-items: flex-end !important; }
+  .q-message-received { align-items: flex-start !important; }
+  .q-message-sent .q-message-text     { margin-left: auto; }
+  .q-message-received .q-message-text { margin-right: auto; }
+
   .q-message-text,
   .q-message-text-content,
   .q-message-text > div { color: #fafafa !important; }
@@ -1188,6 +1236,17 @@ def apply_theme() -> None:
   .q-item:hover { background: rgba(255,255,255,.05) !important; }
   .q-item--active { color: #a78bfa !important; }
 
+  /* Меню выпадашки «Роль» (Аналитика) — шире поля, чтобы длинные названия
+     профессий не обрезались, и пункты в одну строку без переноса.
+     max-height ограничивает рост: меню помещается вниз и не переворачивается
+     вверх, длинный список ролей прокручивается внутри. */
+  .vob-role-menu {
+    min-width: 240px !important;
+    max-height: 240px !important;
+    overflow-y: auto !important;
+  }
+  .vob-role-menu .q-item__label { white-space: nowrap; }
+
   /* ── Chip ─────────────────────────────────────────────── */
   .q-chip {
     background: rgba(39,39,42,0.7) !important;
@@ -1203,6 +1262,59 @@ def apply_theme() -> None:
   }
   .vob-fill .q-field__control textarea { resize: none; }
 </style>
+""")
+
+    # JS: drag-resize drawer + сохранение ширины в localStorage
+    ui.add_body_html("""
+<script>
+(function() {
+  var STORAGE_KEY = 'vob_drawer_width';
+
+  function applyDrawerWidth(drawer, w) {
+    var clamped = Math.min(640, Math.max(320, w));
+    drawer.style.width = clamped + 'px';
+  }
+
+  function initDrawerResize() {
+    var handle = document.querySelector('.vob-drawer-resize');
+    var drawer = document.querySelector('.vob-drawer');
+    if (!handle || !drawer || handle._vobBound) return;
+    handle._vobBound = true;
+
+    // Восстанавливаем сохранённую ширину
+    var saved = parseInt(localStorage.getItem(STORAGE_KEY));
+    if (saved) applyDrawerWidth(drawer, saved);
+
+    handle.addEventListener('mousedown', function(e) {
+      e.preventDefault();
+      var startX = e.clientX;
+      var startW = drawer.offsetWidth;
+      handle.classList.add('vob-drawer-resize--dragging');
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+
+      function onMove(ev) {
+        var delta = startX - ev.clientX;
+        var newW = startW + delta;
+        applyDrawerWidth(drawer, newW);
+      }
+      function onUp(ev) {
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+        handle.classList.remove('vob-drawer-resize--dragging');
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        localStorage.setItem(STORAGE_KEY, drawer.offsetWidth);
+      }
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    });
+  }
+
+  new MutationObserver(initDrawerResize).observe(document.body, {childList:true, subtree:true});
+  document.addEventListener('DOMContentLoaded', initDrawerResize);
+})();
+</script>
 """)
 
     # JS: drag-resize колонок таблицы

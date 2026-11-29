@@ -125,8 +125,19 @@ class VacancyList:
         page_rows = self._page_slice(rows)
         page_ids = {r["id"] for r in page_rows}
 
+        # Сохраняем scroll-позицию .vob-vrows перед перерисовкой, восстанавливаем после.
+        # set_content() полностью заменяет innerHTML — браузер сбрасывает scrollTop в 0.
+        ui.run_javascript(
+            "window.__vobScrollY = document.querySelector('.vob-vrows')?.scrollTop ?? 0;"
+        )
         self._table_el.set_content(
             self._build_table_html(page_rows, page_ids)
+        )
+        ui.run_javascript(
+            "requestAnimationFrame(() => {"
+            "  const el = document.querySelector('.vob-vrows');"
+            "  if (el) el.scrollTop = window.__vobScrollY ?? 0;"
+            "});"
         )
         self._render_pager(len(rows), pages)
 

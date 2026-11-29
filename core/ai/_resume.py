@@ -8,7 +8,7 @@ from pypdf import PdfReader
 class ResumeEntity:
     SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".doc", ".txt", ".rtf"}
 
-    def __init__(self, file_path: str = "resume.pdf"):
+    def __init__(self, file_path: str = "data/resume.pdf"):
         self.file_path = Path(file_path)
         self._cached_text: str | None = None
 

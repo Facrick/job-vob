@@ -46,7 +46,14 @@ def build_analytics_tab(c):
                             label="Роль",
                             with_input=True,
                             clearable=True,
-                        ).props("dense outlined").style("width:160px").on(
+                        ).props(
+                            # menu-anchor/self — открывать попап ВНИЗ от поля,
+                            # а не вверх (Quasar по умолчанию выбирал верх из-за
+                            # нехватки места под полем внутри карточки 460px).
+                            'dense outlined '
+                            'menu-anchor="bottom left" menu-self="top left" '
+                            'popup-content-class="vob-role-menu"'
+                        ).style("width:210px").on(
                             "update:model-value", lambda e: c.handle_salary_role_change(e.args)
                         )
                         el["btn_collect_salary"] = ui.button(
@@ -56,9 +63,8 @@ def build_analytics_tab(c):
                         el["btn_stop_salary"] = ui.button(
                             "Стоп", icon="stop",
                             on_click=c.handle_stop_salary_collect,
-                        ).props("no-caps flat dense").classes("vob-btn-refresh").style(
-                            "color:#f87171"
-                        ).set_visibility(False)
+                        ).props("no-caps flat dense").classes("vob-btn-refresh vob-btn-danger")
+                        el["btn_stop_salary"].set_visibility(False)
                     el["salary_box"] = _scroll("gap-2")
                     with el["salary_box"]:
                         ui.label(

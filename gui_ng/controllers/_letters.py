@@ -46,6 +46,8 @@ class _LettersMixin:
             self.el["text_recs"].set_value(recs)
             self.switch_to_tab(self.TAB_LETTERS)
             self.refresh_table_data()
+            # Автооценка письма сразу после генерации
+            ui.timer(0.1, self._auto_score_letter, once=True)
         except Exception as ex:
             logging.error(f"[BG] {ex}")
             self._show_error(str(ex))
@@ -146,6 +148,122 @@ class _LettersMixin:
         finally:
             self.el["btn_feedback"].enable()
             self._hide_progress()
+
+    async def _auto_score_letter(self) -> None:
+        """Автооценка письма после генерации — показывает результат в score_panel."""
+        if not self.selected_vacancy_id:
+            return
+        letter = self.el.get("text_letter") and self.el["text_letter"].value or ""
+        if not letter.strip():
+            return
+        score_panel = self.el.get("score_panel")
+        if not score_panel:
+            return
+
+        self._show_progress("ИИ оценивает письмо…")
+        try:
+            v = self.repo.get_vacancy_by_id(self.selected_vacancy_id)
+            result = await run.io_bound(
+                self.analyzer.score_cover_letter,
+                letter,
+                (v or {}).get("title", ""),
+                (v or {}).get("company", ""),
+                (v or {}).get("description", ""),
+            )
+        except Exception as ex:
+            logging.warning(f"[AutoScore] {ex}")
+            self._hide_progress()
+            return
+        finally:
+            self._hide_progress()
+
+        score = result.get("score", 0)
+        criteria = result.get("criteria", [])
+        summary = result.get("summary", "")
+        weak = [c for c in criteria if int(c.get("score", 0)) < 7]
+
+        # Сохраняем слабые критерии для кнопки «Редактировать с ИИ»
+        self._last_weak_criteria = weak
+
+        def _color(s):
+            if s >= 80: return "#34d399"
+            if s >= 60: return "#fbbf24"
+            return "#f87171"
+
+        def _ccolor(s):
+            if s >= 9: return "#34d399"
+            if s >= 7: return "#60a5fa"
+            if s >= 5: return "#fbbf24"
+            return "#f87171"
+
+        # Скрываем заглушку, показываем панель оценки
+        score_empty = self.el.get("score_empty")
+        if score_empty:
+            score_empty.style("display:none")
+
+        score_panel.clear()
+        score_panel.style(
+            "display:flex;flex-direction:column;gap:12px;padding:4px 0;overflow-y:auto;flex:1 1 0"
+        )
+        with score_panel:
+            # Общий балл
+            with ui.element("div").style(
+                "display:flex;align-items:center;gap:12px;"
+                "padding:12px 14px;border-radius:10px;"
+                "background:rgba(251,122,60,.07);border:1px solid rgba(251,122,60,.2)"
+            ):
+                with ui.column().classes("gap-0 flex-grow"):
+                    ui.label(f"{score} / 100").style(
+                        f"font-size:28px;font-weight:900;color:{_color(score)};"
+                        "font-variant-numeric:tabular-nums;line-height:1"
+                    )
+                    if summary:
+                        ui.label(summary).classes("text-xs").style(
+                            "color:#a1a1aa;margin-top:4px;line-height:1.4"
+                        )
+
+            # Критерии
+            for crit in criteria:
+                cname    = crit.get("name", "")
+                cscore   = int(crit.get("score", 0))
+                cmax     = int(crit.get("max", 10))
+                ccomment = crit.get("comment", "")
+                cc = _ccolor(cscore)
+                with ui.element("div").style(
+                    "display:flex;flex-direction:column;gap:5px;"
+                    "padding:10px 14px;border-radius:10px;"
+                    "background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06)"
+                ):
+                    with ui.row().classes("w-full justify-between items-center"):
+                        ui.label(cname).style(
+                            "font-size:13px;font-weight:600;color:#e4e4e7"
+                        )
+                        ui.label(f"{cscore}/{cmax}").style(
+                            f"font-size:14px;font-weight:800;color:{cc}"
+                        )
+                    ui.linear_progress(
+                        value=cscore / cmax if cmax else 0,
+                        show_value=False,
+                    ).props("size=5px").style(
+                        f"--q-primary:{cc};border-radius:99px"
+                    )
+                    if ccomment:
+                        ui.label(ccomment).style(
+                            "font-size:12px;color:#71717a;line-height:1.4"
+                        )
+
+        # Показываем кнопку «Редактировать с ИИ» только если есть слабые места
+        btn_edit = self.el.get("btn_edit_with_ai")
+        if btn_edit:
+            btn_edit.set_visibility(bool(weak))
+
+    async def handle_improve_letter(self) -> None:
+        """Улучшает письмо по слабым критериям последней автооценки."""
+        weak = getattr(self, "_last_weak_criteria", [])
+        if not weak:
+            ui.notify("Сначала сгенерируйте письмо — оценка запустится автоматически.", type="info")
+            return
+        await self._improve_letter_by_criteria(weak)
 
     async def handle_score_letter(self) -> None:
         """ИИ-оценка текущего письма по 4 критериям."""

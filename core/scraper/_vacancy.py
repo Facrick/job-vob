@@ -185,11 +185,13 @@ class _VacancyMixin:
                         f"&area={area}&search_period={period}"
                         f"&items_on_page=20&page={current_page}"
                     )
-                    # experience пустой → hh.ru не фильтрует по опыту (любой опыт)
-                    if experience:
-                        search_url += f"&experience={experience}"
-                    if schedule:
-                        search_url += f"&schedule={schedule}"
+                    # experience/schedule могут быть строкой или списком
+                    exp_list = [experience] if isinstance(experience, str) else list(experience or [])
+                    for exp_val in (v for v in exp_list if v):
+                        search_url += f"&experience={exp_val}"
+                    sched_list = [schedule] if isinstance(schedule, str) else list(schedule or [])
+                    for sched_val in (v for v in sched_list if v):
+                        search_url += f"&schedule={sched_val}"
                     logging.info(f"🌐 GET {search_url}")
 
                     logging.info(f"📄 Открываю страницу результатов {current_page + 1}/{page_limit}")
@@ -361,9 +363,14 @@ class _VacancyMixin:
         salary_min, salary_max = parse_salary_text(salary_text)
 
         try:
-            skills_tags = soup.find_all(attrs={"data-qa": "bloko-tag__text"})
-            skills_list = [skill.get_text(strip=True) for skill in skills_tags]
-            skills_str = ", ".join(skills_list) if skills_list else "Не указаны"
+            # Magritte-вёрстка hh.ru: теги навыков помечены data-qa="skills-element".
+            # Фолбэк на старую bloko-вёрстку (bloko-tag__text) на случай отката.
+            skills_tags = soup.find_all(attrs={"data-qa": "skills-element"})
+            if not skills_tags:
+                skills_tags = soup.find_all(attrs={"data-qa": "bloko-tag__text"})
+            skills_list = [t.get_text(strip=True) for t in skills_tags if t.get_text(strip=True)]
+            # dict.fromkeys — убираем дубли, сохраняя порядок.
+            skills_str = ", ".join(dict.fromkeys(skills_list)) if skills_list else "Не указаны"
         except Exception:
             skills_str = "Не указаны"
 

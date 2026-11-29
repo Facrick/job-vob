@@ -12,6 +12,8 @@ HHParser собирается из миксинов по ответственн�
 
 import random
 
+from playwright_stealth import Stealth
+
 from core.config import AppConfig
 from core.paths import user_path
 from core.scraper._apply import _ApplyMixin
@@ -54,6 +56,7 @@ class HHParser(
         """Async-версия _launch_context для _vacancy_async."""
         from core.scraper._auth import _clear_chromium_locks
         _clear_chromium_locks(str(self.user_data_dir))
+        Stealth().hook_playwright_context(p)
         return await p.chromium.launch_persistent_context(
             user_data_dir=str(self.user_data_dir),
             headless=headless,
@@ -73,6 +76,7 @@ class HHParser(
         """
         from core.scraper._auth import _clear_chromium_locks
         _clear_chromium_locks(str(self.user_data_dir))
+        Stealth().hook_playwright_context(p)
         return p.chromium.launch_persistent_context(
             user_data_dir=str(self.user_data_dir),
             headless=headless,

@@ -64,8 +64,15 @@ def build_settings_tab(c):
                         ui.label("Показывать браузер").classes("vob-settings-label")
                         ui.label("Открывать окно Chromium во время парсинга hh.ru").classes("vob-settings-hint")
                     with ui.element("div").classes("vob-settings-control"):
+                        # «Показывать браузер» — инверсия browser_headless из
+                        # конфига (единый источник истины: тем же ключом
+                        # пользуются сбор зарплат и проверка авторизации).
+                        # on_change сохраняет состояние между запусками.
                         el["toggle_visible_browser"] = ui.switch(
-                            "", value=True
+                            "", value=not c.config.get("browser_headless"),
+                            on_change=lambda e: c.config.set(
+                                "browser_headless", not e.value
+                            ),
                         ).tooltip("Показывать браузер во время поиска")
 
                 with ui.element("div").classes("vob-settings-row"):
@@ -166,3 +173,26 @@ def build_settings_tab(c):
                             value=c.config.get("llm_analysis_model"),
                             on_change=lambda e: c.config.set("llm_analysis_model", e.value),
                         ).props("dense outlined").style("min-width:190px")
+
+            # ── Эксперименты ──────────────────────────────────────────────
+            with _section("Эксперименты", "science", "#f472b6"):
+                with ui.element("div").classes("vob-settings-row"):
+                    with ui.element("div").classes("vob-settings-label-group"):
+                        ui.label("ИИ-матчинг").classes("vob-settings-label")
+                        ui.label("Оценивает соответствие резюме вакансии через ИИ. Точнее, но медленнее и расходует квоту LLM").classes("vob-settings-hint")
+                    with ui.element("div").classes("vob-settings-control"):
+                        el["toggle_ai_matching"] = ui.switch(
+                            "", value=bool(c.config.get("ai_matching_enabled")),
+                            on_change=lambda e: c.config.set("ai_matching_enabled", e.value),
+                        ).tooltip("Экспериментально: ИИ-оценка соответствия")
+
+                with ui.element("div").classes("vob-settings-row"):
+                    with ui.element("div").classes("vob-settings-label-group"):
+                        ui.label("Лимит ИИ-оценки").classes("vob-settings-label")
+                        ui.label("Сколько первых вакансий оценивать ИИ (остальные — локальным матчем)").classes("vob-settings-hint")
+                    with ui.element("div").classes("vob-settings-control"):
+                        el["select_ai_limit"] = ui.select(
+                            {25: "25", 50: "50", 100: "100"},
+                            value=c.config.get("ai_matching_limit") or 50,
+                            on_change=lambda e: c.config.set("ai_matching_limit", e.value),
+                        ).props("dense outlined").style("min-width:100px")

@@ -1,6 +1,7 @@
 """LetterAnalyzer — AI-движок: письма, анализ вакансий, учебник, упражнения."""
 import json
 import logging
+import re
 
 from core.ai._base import BaseAIClient
 from core.prompts import PromptRepository
@@ -27,9 +28,41 @@ class LetterAnalyzer(BaseAIClient):
             messages, temperature, json_mode=True,
             model=model, max_tokens=max_tokens,
         )
-        return self._parse_json_safe(
+        result = self._parse_json_safe(
             content, fallback={"letter": "", "recommendations": []}
         )
+        # Умный фолбэк: модель иногда ломает JSON-структуру письма (ключ без
+        # обёртки {}, незакрытые кавычки). Если letter пустой — пробуем достать
+        # текст письма из сырого ответа, чтобы не терять сгенерированное.
+        if not result.get("letter"):
+            recovered = self._recover_letter_text(content)
+            if recovered:
+                logging.warning(f"{self._log_prefix} Письмо восстановлено из сломанного JSON")
+                result["letter"] = recovered
+                result.setdefault("recommendations", [])
+        return result
+
+    @staticmethod
+    def _recover_letter_text(content: str) -> str:
+        """Достаёт текст письма из сломанного JSON-ответа.
+
+        Ловит случаи, когда модель вернула "letter": "<текст>" но сломала
+        структуру вокруг. Берём всё между первой кавычкой после "letter": и
+        последней кавычкой в ответе, раскрываем экранированные \\n и \\".
+        """
+        # Допускаем мусор между "letter": и первой кавычкой текста — модель
+        # иногда вставляет ошибочную { или перенос строки (как в реальном браке).
+        m = re.search(r'"letter"\s*:\s*\{?\s*"', content)
+        if not m:
+            return ""
+        start = m.end()
+        end = content.rfind('"')
+        if end <= start:
+            return ""
+        text = content[start:end]
+        # Раскрываем типовые экранирования; \\n → перенос строки.
+        text = text.replace("\\n", "\n").replace('\\"', '"').replace("\\\\", "\\")
+        return text.strip()
 
     def generate_cover_letter(
         self, resume_text: str, title: str, company: str, description: str
@@ -168,7 +201,7 @@ class LetterAnalyzer(BaseAIClient):
             messages,
             temperature=0.3,
             json_mode=True,
-            max_tokens=1100,
+            max_tokens=2500,  # развёрнутая Markdown-статья: 1100 обрезало текст
             model=self.analysis_model,
         )
         data = self._parse_json_safe(content)
